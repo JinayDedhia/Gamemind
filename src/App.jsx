@@ -204,14 +204,26 @@ function Recommendations({ games }) {
 
 function App() {
   const [tab, setTab] = useState('Library')
-  const [games, setGames] = useState([])
-
+  const [games, setGames] = useState(() => {
+  const saved = localStorage.getItem('gamemind-games')
+  return saved ? JSON.parse(saved) : []
+})
   const addGame = game => {
-    setGames(prev => [game, ...prev])
-    setTab('Library')
-  }
+  setGames(prev => {
+    const updated = [game, ...prev]
+    localStorage.setItem('gamemind-games', JSON.stringify(updated))
+    return updated
+  })
+  setTab('Library')
+}
 
-  const deleteGame = id => setGames(prev => prev.filter(g => g.id !== id))
+  const deleteGame = id => {
+  setGames(prev => {
+    const updated = prev.filter(g => g.id !== id)
+    localStorage.setItem('gamemind-games', JSON.stringify(updated))
+    return updated
+  })
+}
 
   return (
     <div className="min-h-screen bg-gray-950 text-white">
