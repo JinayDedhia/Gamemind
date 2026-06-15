@@ -44,16 +44,29 @@ function GameCard({ game, onDelete }) {
   )
 }
 
-function AddGameForm({ onAdd }) {
+function AddGameForm({ onAdd, games }) {
   const [form, setForm] = useState({
     title: '', genre: GENRES[0], platform: PLATFORMS[0],
     rating: 3, hours: 10, notes: ''
   })
+  const [duplicateMatch, setDuplicateMatch] = useState(null)
 
   const handleSubmit = () => {
     if (!form.title.trim()) return alert('Please enter a game title')
+
+    if (!duplicateMatch) {
+      const existing = games.find(
+        g => g.title.trim().toLowerCase() === form.title.trim().toLowerCase()
+      )
+      if (existing) {
+        setDuplicateMatch(existing)
+        return
+      }
+    }
+
     onAdd({ ...form, id: Date.now(), addedAt: new Date().toLocaleDateString() })
     setForm({ title: '', genre: GENRES[0], platform: PLATFORMS[0], rating: 3, hours: 10, notes: '' })
+    setDuplicateMatch(null)
   }
 
   return (
@@ -66,7 +79,7 @@ function AddGameForm({ onAdd }) {
           className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
           placeholder="e.g. Elden Ring"
           value={form.title}
-          onChange={e => setForm({...form, title: e.target.value})}
+          onChange={e => { setForm({...form, title: e.target.value}); setDuplicateMatch(null) }}
         />
       </div>
 
@@ -117,6 +130,28 @@ function AddGameForm({ onAdd }) {
           onChange={e => setForm({...form, notes: e.target.value})}
         />
       </div>
+
+      {duplicateMatch && (
+        <div className="bg-yellow-950 border border-yellow-700 rounded-lg p-3 flex flex-col gap-2">
+          <p className="text-yellow-300 text-sm">
+            You've already logged <span className="font-semibold">{duplicateMatch.title}</span> ({duplicateMatch.platform}, rated {duplicateMatch.rating}/5, {duplicateMatch.hours}h). Add this as a separate entry anyway?
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={handleSubmit}
+              className="bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+            >
+              Add Anyway
+            </button>
+            <button
+              onClick={() => setDuplicateMatch(null)}
+              className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <button
         onClick={handleSubmit}
@@ -204,6 +239,7 @@ function Recommendations({ games }) {
 
 function App() {
   const [tab, setTab] = useState('Library')
+  const [search, setSearch] = useState('')
   const [games, setGames] = useState(() => {
   const saved = localStorage.getItem('gamemind-games')
   return saved ? JSON.parse(saved) : []
@@ -224,6 +260,16 @@ function App() {
     return updated
   })
 }
+
+  const filteredGames = games.filter(g => {
+    const q = search.trim().toLowerCase()
+    if (!q) return true
+    return (
+      g.title.toLowerCase().includes(q) ||
+      g.genre.toLowerCase().includes(q) ||
+      g.platform.toLowerCase().includes(q)
+    )
+  })
 
   return (
     <div className="min-h-screen bg-gray-950 text-white">
@@ -252,13 +298,28 @@ function App() {
 
       <main className="max-w-5xl mx-auto px-6 py-8">
         {tab === 'Library' && (
-          games.length === 0
-            ? <div className="text-center text-gray-500 mt-20">No games yet — go add some!</div>
-            : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {games.map(g => <GameCard key={g.id} game={g} onDelete={deleteGame} />)}
+          <div className="flex flex-col gap-4">
+            {games.length > 0 && (
+              <input
+                type="text"
+                placeholder="Search by title, genre, or platform..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="w-full max-w-md bg-gray-900 border border-gray-800 rounded-lg px-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
+              />
+            )}
+            {games.length === 0 ? (
+              <div className="text-center text-gray-500 mt-20">No games yet — go add some!</div>
+            ) : filteredGames.length === 0 ? (
+              <div className="text-center text-gray-500 mt-20">No games match "{search}"</div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredGames.map(g => <GameCard key={g.id} game={g} onDelete={deleteGame} />)}
               </div>
+            )}
+          </div>
         )}
-        {tab === 'Add Game' && <AddGameForm onAdd={addGame} />}
+        {tab === 'Add Game' && <AddGameForm onAdd={addGame} games={games} />}
         {tab === 'Stats' && <Stats games={games} />}
         {tab === 'Recommendations' && <Recommendations games={games} />}
       </main>
