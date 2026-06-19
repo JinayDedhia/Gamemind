@@ -275,8 +275,56 @@ function Stats({ games }) {
   const maxGenreCount = Math.max(...Object.values(profile.genreCount))
   const maxPlatformCount = Math.max(...Object.values(profile.platformCount))
 
+  const downloadProfileCard = () => {
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const earnedBadges = BADGES.filter(b => b.earned(games))
+    const badgeText = earnedBadges.slice(0, 6).map(b => b.emoji).join('  ')
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="288">
+  <rect width="520" height="288" fill="#030712" rx="16"/>
+  <rect x="1.5" y="1.5" width="517" height="285" fill="none" stroke="#581c87" stroke-width="1.5" rx="14.5"/>
+  <text x="28" y="46" font-family="system-ui,-apple-system,sans-serif" font-size="18" font-weight="700" fill="#a855f7">&#127918; GameMind</text>
+  <text x="28" y="65" font-family="system-ui,-apple-system,sans-serif" font-size="11" fill="#6b7280">Your Personal Taste Profile</text>
+  <line x1="28" y1="78" x2="492" y2="78" stroke="#1f2937" stroke-width="1"/>
+  <text x="28" y="108" font-family="system-ui,-apple-system,sans-serif" font-size="22" font-weight="700" fill="#ffffff">${esc(profile.style)}</text>
+  <text x="28" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#6b7280">TOP GENRE</text>
+  <text x="28" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${esc(profile.topGenre)}</text>
+  <text x="180" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#6b7280">AVG RATING</text>
+  <text x="180" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${esc(profile.avgRating)} / 5</text>
+  <text x="320" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#6b7280">TOTAL HOURS</text>
+  <text x="320" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${esc(profile.totalHours)}h</text>
+  <text x="440" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#6b7280">GAMES</text>
+  <text x="440" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${games.length}</text>
+  <line x1="28" y1="174" x2="492" y2="174" stroke="#1f2937" stroke-width="1"/>
+  <text x="28" y="196" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#6b7280">ACHIEVEMENTS</text>
+  <text x="28" y="224" font-family="system-ui,-apple-system,sans-serif" font-size="22">${badgeText || '— keep playing to earn badges!'}</text>
+  <line x1="28" y1="244" x2="492" y2="244" stroke="#111827" stroke-width="1"/>
+  <text x="28" y="266" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#374151">gamemind.vercel.app</text>
+  <text x="492" y="266" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#374151" text-anchor="end">${new Date().toLocaleDateString()}</text>
+</svg>`
+
+    const blob = new Blob([svg], { type: 'image/svg+xml' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'gamemind-profile.svg'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="flex flex-col gap-6 max-w-xl mx-auto">
+
+      {/* Header row with download button */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-white font-bold text-lg">Taste Profile</h2>
+        <button
+          onClick={downloadProfileCard}
+          className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium px-3 py-2 rounded-lg transition-colors border border-gray-700"
+        >
+          ↓ Download Card
+        </button>
+      </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 gap-4">
@@ -401,6 +449,8 @@ function App() {
   const [genreFilter, setGenreFilter] = useState('All')
   const [platformFilter, setPlatformFilter] = useState('All')
   const [editingGame, setEditingGame] = useState(null)
+  const [pendingImport, setPendingImport] = useState(null)
+  const [importError, setImportError] = useState('')
   const [games, setGames] = useState(() => {
   const saved = localStorage.getItem('gamemind-games')
   return saved ? JSON.parse(saved) : []
@@ -440,6 +490,71 @@ function App() {
   const cancelEdit = () => {
     setEditingGame(null)
     setTab('Library')
+  }
+
+  const exportGames = () => {
+    const json = JSON.stringify(games, null, 2)
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'gamemind-library.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImportClick = () => {
+    setImportError('')
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.json'
+    input.onchange = e => {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result)
+          if (!Array.isArray(parsed)) throw new Error()
+          const valid = parsed
+            .filter(g =>
+              typeof g.title === 'string' && g.title.trim() &&
+              typeof g.genre === 'string' &&
+              typeof g.platform === 'string' &&
+              typeof g.rating === 'number' &&
+              typeof g.hours === 'number'
+            )
+            .map(g => ({
+              ...g,
+              id: g.id || Date.now() + Math.random(),
+              addedAt: g.addedAt || new Date().toLocaleDateString(),
+            }))
+          if (valid.length === 0) throw new Error()
+          setPendingImport(valid)
+        } catch {
+          setImportError('Could not read file — make sure it was exported from GameMind.')
+        }
+      }
+      reader.readAsText(file)
+    }
+    input.click()
+  }
+
+  const confirmImportReplace = () => {
+    setGames(pendingImport)
+    localStorage.setItem('gamemind-games', JSON.stringify(pendingImport))
+    setPendingImport(null)
+  }
+
+  const confirmImportMerge = () => {
+    setGames(prev => {
+      const existingTitles = new Set(prev.map(g => g.title.trim().toLowerCase()))
+      const incoming = pendingImport.filter(g => !existingTitles.has(g.title.trim().toLowerCase()))
+      const merged = [...incoming, ...prev]
+      localStorage.setItem('gamemind-games', JSON.stringify(merged))
+      return merged
+    })
+    setPendingImport(null)
   }
 
   const filteredGames = games
@@ -496,43 +611,99 @@ function App() {
       <main className="max-w-5xl mx-auto px-6 py-8">
         {tab === 'Library' && (
           <div className="flex flex-col gap-4">
-            {games.length > 0 && (
-              <div className="flex flex-wrap gap-3">
-                <input
-                  type="text"
-                  placeholder="Search by title, genre, or platform..."
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  className="flex-1 min-w-[200px] bg-gray-900 border border-gray-800 rounded-lg px-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
-                />
-                <select
-                  value={genreFilter}
-                  onChange={e => setGenreFilter(e.target.value)}
-                  className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+
+            {/* Search / filter / export / import row */}
+            <div className="flex flex-wrap items-center gap-3">
+              {games.length > 0 && (
+                <>
+                  <input
+                    type="text"
+                    placeholder="Search by title, genre, or platform..."
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    className="flex-1 min-w-[200px] bg-gray-900 border border-gray-800 rounded-lg px-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
+                  />
+                  <select
+                    value={genreFilter}
+                    onChange={e => setGenreFilter(e.target.value)}
+                    className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+                  >
+                    <option value="All">All Genres</option>
+                    {GENRES.map(g => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                  <select
+                    value={platformFilter}
+                    onChange={e => setPlatformFilter(e.target.value)}
+                    className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+                  >
+                    <option value="All">All Platforms</option>
+                    {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <select
+                    value={sortBy}
+                    onChange={e => setSortBy(e.target.value)}
+                    className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+                  >
+                    <option value="recent">Recently Added</option>
+                    <option value="rating-desc">Highest Rated</option>
+                    <option value="hours-desc">Most Hours</option>
+                    <option value="title-asc">Title (A–Z)</option>
+                  </select>
+                </>
+              )}
+              <div className="flex gap-2 ml-auto">
+                {games.length > 0 && (
+                  <button
+                    onClick={exportGames}
+                    className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium px-3 py-2 rounded-lg transition-colors border border-gray-700"
+                  >
+                    ↓ Export JSON
+                  </button>
+                )}
+                <button
+                  onClick={handleImportClick}
+                  className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium px-3 py-2 rounded-lg transition-colors border border-gray-700"
                 >
-                  <option value="All">All Genres</option>
-                  {GENRES.map(g => <option key={g} value={g}>{g}</option>)}
-                </select>
-                <select
-                  value={platformFilter}
-                  onChange={e => setPlatformFilter(e.target.value)}
-                  className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
-                >
-                  <option value="All">All Platforms</option>
-                  {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
-                </select>
-                <select
-                  value={sortBy}
-                  onChange={e => setSortBy(e.target.value)}
-                  className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500"
-                >
-                  <option value="recent">Recently Added</option>
-                  <option value="rating-desc">Highest Rated</option>
-                  <option value="hours-desc">Most Hours</option>
-                  <option value="title-asc">Title (A–Z)</option>
-                </select>
+                  ↑ Import JSON
+                </button>
+              </div>
+            </div>
+
+            {/* Import error */}
+            {importError && (
+              <p className="text-red-400 text-sm">{importError}</p>
+            )}
+
+            {/* Import confirmation */}
+            {pendingImport && (
+              <div className="bg-teal-950 border border-teal-700 rounded-lg p-4 flex flex-col gap-3 animate-fadeIn">
+                <p className="text-teal-300 text-sm">
+                  Found <span className="font-semibold">{pendingImport.length} games</span> in the file. How would you like to import?
+                </p>
+                <div className="flex gap-2 flex-wrap">
+                  <button
+                    onClick={confirmImportReplace}
+                    className="bg-teal-700 hover:bg-teal-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                  >
+                    Replace Library
+                  </button>
+                  <button
+                    onClick={confirmImportMerge}
+                    className="bg-gray-700 hover:bg-gray-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                  >
+                    Merge (skip duplicates)
+                  </button>
+                  <button
+                    onClick={() => setPendingImport(null)}
+                    className="text-gray-400 hover:text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
+
+            {/* Game grid / empty states */}
             {games.length === 0 ? (
               <div className="text-center text-gray-500 mt-20">No games yet — go add some!</div>
             ) : filteredGames.length === 0 ? (
