@@ -465,7 +465,12 @@ Pick games not already in their library. Be specific and personal in the reason 
     try {
       const response = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+  "Content-Type": "application/json",
+  "x-api-key": import.meta.env.VITE_ANTHROPIC_API_KEY,
+  "anthropic-version": "2023-06-01",
+  "anthropic-dangerous-direct-browser-access": "true",
+},
         body: JSON.stringify({
           model: "claude-sonnet-4-6",
           max_tokens: 1000,
@@ -473,12 +478,18 @@ Pick games not already in their library. Be specific and personal in the reason 
         }),
       });
       const data = await response.json();
+      console.log("API response:", data);
       const text = data.content?.map((c) => c.text || "").join("") || "";
       const clean = text.replace(/```json|```/g, "").trim();
       const parsed = JSON.parse(clean);
       setAiRecs(parsed);
-    } catch {
-      setError("Couldn't get AI recommendations right now. Add your API key to use this feature.");
+    } catch (err) {
+  console.log("API Error:", err);
+  if (!data) {
+    setError("Couldn't get AI recommendations right now. Add your API key to use this feature.");
+  } else {
+    setError(`API error: ${JSON.stringify(data)}`);
+  }
     } finally {
       setLoading(false);
     }
