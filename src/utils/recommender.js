@@ -88,5 +88,10 @@ export function getTasteProfile(games) {
     avgHours > 30 ? "Dedicated Player" :
     avgHours > 10 ? "Casual Explorer" : "Quick Adventurer"
 
-  return { topGenre, avgRating, totalHours, avgHours, style, genreCount }
+  const platformCount = {}
+  games.forEach(g => {
+    platformCount[g.platform] = (platformCount[g.platform] || 0) + 1
+  })
+
+  return { topGenre, avgRating, totalHours, avgHours, style, genreCount, platformCount }
 }
