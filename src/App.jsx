@@ -246,7 +246,7 @@ function Stats({ games }) {
     const badgeText = earnedBadges.slice(0,6).map(b => b.emoji).join('  ')
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="288">
   <rect width="520" height="288" fill="#0d0f1a" rx="16"/>
-  <rect x="1.5" y="1.5" width="517" height="285" fill="none" stroke="#ffff0f" stroke-width="1.5" rx="14.5"/>
+  <rect x="1.5" y="1.5" width="517" height="285" fill="none" stroke="#4c1d95" stroke-width="1.5" rx="14.5"/>
   <text x="28" y="46" font-family="system-ui,-apple-system,sans-serif" font-size="18" font-weight="700" fill="#a78bfa">&#127918; GameMind</text>
   <text x="28" y="65" font-family="system-ui,-apple-system,sans-serif" font-size="11" fill="#4a5568">Your Personal Taste Profile</text>
   <line x1="28" y1="78" x2="492" y2="78" stroke="#1e2235" stroke-width="1"/>
@@ -530,12 +530,12 @@ function App() {
   const selectClass = 'bg-[#12151f] border border-[#1e2235] rounded-lg px-3 py-2 text-[#8892a4] text-sm focus:outline-none focus:border-violet-500 transition-colors'
 
   return (
-    <div className="min-h-screen bg-[#0d0f1a] text-white">
+    <div className="min-h-screen bg-gradient-to-br from-[#06081a] via-[#0e0820] to-[#080d1c] text-white">
 
       <header className="border-b border-[#1e2235] px-6 py-4">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
+            <h1 className="text-xl font-bold text-yellow-400">
               🎮 GameMind
             </h1>
             <p className="text-[#4a5568] text-xs mt-0.5">Personal game taste analyzer</p>
