@@ -1,838 +1,676 @@
-import { useState, useEffect, useCallback } from "react";
-import { getTasteProfile, getRecommendations } from "./utils/recommender";
+import { useState } from 'react'
+import { GENRES, PLATFORMS } from './data/genres'
+import { getRecommendations, getTasteProfile } from './utils/recommender'
 
-// ─── Toast System ─────────────────────────────────────────────────────────────
-function ToastContainer({ toasts }) {
-  return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className={`px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg transition-all duration-300 animate-fadeIn ${
-            t.type === "error"
-              ? "bg-red-500/20 border border-red-500/30 text-red-400"
-              : t.type === "warning"
-              ? "bg-amber-500/20 border border-amber-500/30 text-amber-400"
-              : "bg-[#1a1a24] border border-white/10 text-[#e8e6f0]"
-          }`}
-        >
-          {t.message}
-        </div>
-      ))}
-    </div>
-  );
+const TABS = ['Library', 'Add Game', 'Stats', 'Recommendations']
+
+const GENRE_COLORS = {
+  'Action':        { bg: 'bg-[#2d1515]', text: 'text-[#f87171]',  bar: '#f87171' },
+  'RPG':           { bg: 'bg-[#1e1535]', text: 'text-[#a78bfa]',  bar: '#a78bfa' },
+  'Strategy':      { bg: 'bg-[#111d35]', text: 'text-[#60a5fa]',  bar: '#60a5fa' },
+  'Shooter':       { bg: 'bg-[#2d1a10]', text: 'text-[#fb923c]',  bar: '#fb923c' },
+  'Sports':        { bg: 'bg-[#0f2015]', text: 'text-[#4ade80]',  bar: '#4ade80' },
+  'Horror':        { bg: 'bg-[#2d1010]', text: 'text-[#fca5a5]',  bar: '#fca5a5' },
+  'Puzzle':        { bg: 'bg-[#2d2510]', text: 'text-[#fde047]',  bar: '#fde047' },
+  'Simulation':    { bg: 'bg-[#0f1f1a]', text: 'text-[#6ee7b7]',  bar: '#6ee7b7' },
+  'Fighting':      { bg: 'bg-[#2d1020]', text: 'text-[#fb7185]',  bar: '#fb7185' },
+  'Adventure':     { bg: 'bg-[#2d2010]', text: 'text-[#fbbf24]',  bar: '#fbbf24' },
+  'Platformer':    { bg: 'bg-[#0f1e2d]', text: 'text-[#38bdf8]',  bar: '#38bdf8' },
+  'MOBA':          { bg: 'bg-[#1e1035]', text: 'text-[#d8b4fe]',  bar: '#d8b4fe' },
+  'Battle Royale': { bg: 'bg-[#1a2510]', text: 'text-[#bef264]',  bar: '#bef264' },
 }
 
-function useToast() {
-  const [toasts, setToasts] = useState([]);
-  const addToast = useCallback((message, type = "success") => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3000);
-  }, []);
-  return { toasts, addToast };
+const PLATFORM_COLORS = {
+  'PC':              { bg: 'bg-[#111d35]', text: 'text-[#93c5fd]', bar: '#93c5fd' },
+  'PlayStation':     { bg: 'bg-[#0f1835]', text: 'text-[#818cf8]', bar: '#818cf8' },
+  'Xbox':            { bg: 'bg-[#0f2015]', text: 'text-[#86efac]', bar: '#86efac' },
+  'Nintendo Switch': { bg: 'bg-[#2d1515]', text: 'text-[#fda4af]', bar: '#fda4af' },
+  'Mobile':          { bg: 'bg-[#0f1e28]', text: 'text-[#67e8f9]', bar: '#67e8f9' },
 }
 
-// ─── Star Rating ──────────────────────────────────────────────────────────────
-function StarRating({ value, onChange, readOnly = false }) {
-  const [hovered, setHovered] = useState(0);
+const emptyForm = () => ({
+  title: '', genre: GENRES[0], platform: PLATFORMS[0],
+  rating: 3, hours: 10, notes: ''
+})
+
+function StarRating({ value, onChange }) {
   return (
     <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map((star) => (
+      {[1, 2, 3, 4, 5].map(star => (
         <button
           key={star}
-          type="button"
-          disabled={readOnly}
-          onClick={() => !readOnly && onChange(star)}
-          onMouseEnter={() => !readOnly && setHovered(star)}
-          onMouseLeave={() => !readOnly && setHovered(0)}
-          className={`text-xl transition-transform duration-100 ${
-            readOnly ? "cursor-default" : "cursor-pointer hover:scale-125"
-          } ${star <= (hovered || value) ? "text-amber-400" : "text-slate-600"}`}
+          onClick={() => onChange(star)}
+          className={`text-2xl transition-colors ${star <= value ? 'text-amber-400' : 'text-[#2a2f45]'}`}
         >
           ★
         </button>
       ))}
     </div>
-  );
+  )
 }
 
-// ─── Status Badge ─────────────────────────────────────────────────────────────
-const STATUS_STYLES = {
-  Completed: "bg-emerald-500/10 text-emerald-400",
-  Playing:   "bg-blue-500/10 text-blue-400",
-  Backlog:   "bg-slate-500/10 text-slate-400",
-  Dropped:   "bg-red-500/10 text-red-400",
-};
-
-function StatusBadge({ status }) {
-  return (
-    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_STYLES[status] || "bg-white/5 text-slate-400"}`}>
-      {status}
-    </span>
-  );
-}
-
-// ─── Game Card ────────────────────────────────────────────────────────────────
 function GameCard({ game, onDelete, onEdit, onToggleFavourite }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const gc = GENRE_COLORS[game.genre]   || { bg: 'bg-[#1e2235]', text: 'text-gray-300' }
+  const pc = PLATFORM_COLORS[game.platform] || { bg: 'bg-[#1e2235]', text: 'text-gray-300' }
 
   return (
-    <div className="group relative bg-[#1a1a24] border border-white/5 rounded-xl p-4 flex flex-col gap-3 hover:border-amber-500/30 transition-all duration-200 animate-fadeIn">
-      {/* Favourite */}
-      <button
-        onClick={() => onToggleFavourite(game.id)}
-        className={`absolute top-3 right-3 text-lg transition-all duration-150 ${
-          game.favourite ? "text-amber-400 scale-110" : "text-slate-600 hover:text-amber-400"
-        }`}
-        title={game.favourite ? "Remove from favourites" : "Add to favourites"}
-      >
-        ♥
-      </button>
-
-      {/* Title & meta */}
-      <div className="pr-6">
-        <h3 className="text-[#e8e6f0] font-semibold text-base leading-tight">{game.title}</h3>
-        <div className="flex gap-2 mt-1.5 flex-wrap">
-          <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 font-medium">
-            {game.genre}
-          </span>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-white/5 text-slate-400">
-            {game.platform}
-          </span>
-          {game.status && <StatusBadge status={game.status} />}
-        </div>
-      </div>
-
-      <StarRating value={game.rating} readOnly />
-
-      <div className="text-xs text-slate-500 flex flex-col gap-1">
-        <span className="font-medium text-slate-400">⏱ {game.hoursPlayed}h played</span>
-        {game.notes && (
-          <p className="text-slate-500 italic leading-snug line-clamp-2">"{game.notes}"</p>
-        )}
-      </div>
-
-      {/* Actions */}
-      <div className="flex gap-2 pt-1 border-t border-white/5">
+    <div className="bg-[#12151f] border border-[#1e2235] rounded-xl p-4 flex flex-col gap-3 animate-fadeIn hover:border-[#2d3158] transition-colors">
+      <div className="flex justify-between items-start gap-2">
+        <h3 className="font-bold text-white text-sm leading-snug">{game.title}</h3>
         {confirmDelete ? (
-          <div className="flex gap-2 w-full">
-            <span className="text-xs text-slate-400 self-center flex-1">Remove this game?</span>
-            <button
-              onClick={() => onDelete(game.id)}
-              className="text-xs px-3 py-1 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors"
-            >Yes</button>
-            <button
-              onClick={() => setConfirmDelete(false)}
-              className="text-xs px-3 py-1 rounded-lg bg-white/5 text-slate-400 hover:bg-white/10 transition-colors"
-            >No</button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[#4a5568] text-xs">Delete?</span>
+            <button onClick={() => onDelete(game.id)} className="text-red-400 hover:text-red-300 text-xs font-semibold">Yes</button>
+            <button onClick={() => setConfirmDelete(false)} className="text-[#8892a4] hover:text-white text-xs font-semibold">No</button>
           </div>
         ) : (
-          <>
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => onEdit(game)}
-              className="text-xs px-3 py-1 rounded-lg bg-white/5 text-slate-400 hover:bg-amber-500/10 hover:text-amber-400 transition-colors"
-            >Edit</button>
-            <button
-              onClick={() => setConfirmDelete(true)}
-              className="text-xs px-3 py-1 rounded-lg bg-white/5 text-slate-400 hover:bg-red-500/10 hover:text-red-400 transition-colors"
-            >Remove</button>
-          </>
+              onClick={() => onToggleFavourite(game.id)}
+              className={`text-sm transition-colors ${game.favourite ? 'text-pink-400' : 'text-[#2a2f45] hover:text-pink-400'}`}
+            >
+              {game.favourite ? '♥' : '♡'}
+            </button>
+            <button onClick={() => onEdit(game)} className="text-[#2a2f45] hover:text-violet-400 text-sm transition-colors">✎</button>
+            <button onClick={() => setConfirmDelete(true)} className="text-[#2a2f45] hover:text-red-400 text-sm transition-colors">✕</button>
+          </div>
         )}
       </div>
+
+      <div className="flex gap-2 flex-wrap">
+        <span className={`${gc.bg} ${gc.text} text-xs px-2 py-0.5 rounded-full font-medium`}>{game.genre}</span>
+        <span className={`${pc.bg} ${pc.text} text-xs px-2 py-0.5 rounded-full font-medium`}>{game.platform}</span>
+      </div>
+
+      <div className="flex justify-between items-center">
+        <div className="flex gap-0.5">
+          {[1,2,3,4,5].map(s => (
+            <span key={s} className={`text-sm ${s <= game.rating ? 'text-amber-400' : 'text-[#2a2f45]'}`}>★</span>
+          ))}
+        </div>
+        <span className="text-[#4a5568] text-xs font-mono">{game.hours}h</span>
+      </div>
+
+      {game.notes && (
+        <p className="text-[#4a5568] text-xs italic border-t border-[#1e2235] pt-2 leading-relaxed">"{game.notes}"</p>
+      )}
     </div>
-  );
+  )
 }
 
-// ─── Add/Edit Form ────────────────────────────────────────────────────────────
-const GENRES = ["Action", "Adventure", "FPS", "Horror", "Platformer", "Racing", "RPG", "Simulation", "Sports", "Strategy", "Other"];
-const PLATFORMS = ["PC", "PS5", "PS4", "Xbox", "Switch", "Mobile", "Other"];
-const STATUSES = ["Playing", "Completed", "Backlog", "Dropped"];
-const DEFAULT_FORM = { title: "", genre: "RPG", platform: "PC", status: "Completed", rating: 3, hoursPlayed: "", notes: "" };
-
-function AddGameForm({ onAdd, onUpdate, onCancelEdit, editingGame, existingGames }) {
-  const [form, setForm] = useState(editingGame ? { ...editingGame } : DEFAULT_FORM);
-  const [error, setError] = useState("");
-  const [dupWarning, setDupWarning] = useState(null);
-  const isEditing = !!editingGame;
-
-  const set = (field, value) => {
-    setForm((f) => ({ ...f, [field]: value }));
-    if (field === "title") { setError(""); setDupWarning(null); }
-  };
+function AddGameForm({ onAdd, onUpdate, games, editingGame, onCancelEdit }) {
+  const [form, setForm] = useState(() => editingGame ? { ...editingGame } : emptyForm())
+  const [duplicateMatch, setDuplicateMatch] = useState(null)
+  const [titleError, setTitleError] = useState('')
 
   const handleSubmit = () => {
-    const title = form.title.trim();
-    if (!title) { setError("Game title is required."); return; }
-    const dup = existingGames.find(
-      (g) => g.title.toLowerCase() === title.toLowerCase() && (!isEditing || g.id !== editingGame.id)
-    );
-    if (dup && !dupWarning) { setDupWarning(dup); return; }
-
-    const entry = { ...form, title, hoursPlayed: parseFloat(form.hoursPlayed) || 0 };
-    if (isEditing) {
-      onUpdate({ ...editingGame, ...entry });
-    } else {
-      onAdd({ ...entry, id: Date.now(), dateAdded: new Date().toISOString(), favourite: false });
+    if (!form.title.trim()) {
+      setTitleError('Please enter a game title')
+      return
     }
-    setForm(DEFAULT_FORM);
-    setDupWarning(null);
-  };
-
-  return (
-    <div className="max-w-lg mx-auto">
-      <h2 className="text-[#e8e6f0] text-xl font-semibold mb-6">
-        {isEditing ? "Edit Game" : "Log a Game"}
-      </h2>
-      <div className="flex flex-col gap-4">
-        {/* Title */}
-        <div>
-          <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">Title</label>
-          <input
-            value={form.title}
-            onChange={(e) => set("title", e.target.value)}
-            placeholder="e.g. Elden Ring"
-            className="w-full bg-[#1a1a24] border border-white/10 rounded-lg px-4 py-2.5 text-[#e8e6f0] placeholder-slate-600 focus:outline-none focus:border-amber-500/50 transition-colors text-sm"
-          />
-          {error && <p className="text-red-400 text-xs mt-1.5">{error}</p>}
-        </div>
-
-        {/* Genre + Platform */}
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">Genre</label>
-            <select value={form.genre} onChange={(e) => set("genre", e.target.value)}
-              className="w-full bg-[#1a1a24] border border-white/10 rounded-lg px-4 py-2.5 text-[#e8e6f0] focus:outline-none focus:border-amber-500/50 transition-colors text-sm appearance-none">
-              {GENRES.map((g) => <option key={g}>{g}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">Platform</label>
-            <select value={form.platform} onChange={(e) => set("platform", e.target.value)}
-              className="w-full bg-[#1a1a24] border border-white/10 rounded-lg px-4 py-2.5 text-[#e8e6f0] focus:outline-none focus:border-amber-500/50 transition-colors text-sm appearance-none">
-              {PLATFORMS.map((p) => <option key={p}>{p}</option>)}
-            </select>
-          </div>
-        </div>
-
-        {/* Status */}
-        <div>
-          <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">Status</label>
-          <div className="flex gap-2 flex-wrap">
-            {STATUSES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => set("status", s)}
-                className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${
-                  form.status === s
-                    ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
-                    : "border-white/10 text-slate-500 hover:text-slate-300 hover:border-white/20"
-                }`}
-              >{s}</button>
-            ))}
-          </div>
-        </div>
-
-        {/* Rating */}
-        <div>
-          <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">Your Rating</label>
-          <StarRating value={form.rating} onChange={(v) => set("rating", v)} />
-        </div>
-
-        {/* Hours */}
-        <div>
-          <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">Hours Played</label>
-          <input
-            type="number" min="0"
-            value={form.hoursPlayed}
-            onChange={(e) => set("hoursPlayed", e.target.value)}
-            placeholder="e.g. 42"
-            className="w-full bg-[#1a1a24] border border-white/10 rounded-lg px-4 py-2.5 text-[#e8e6f0] placeholder-slate-600 focus:outline-none focus:border-amber-500/50 transition-colors text-sm"
-          />
-        </div>
-
-        {/* Notes */}
-        <div>
-          <label className="block text-xs text-slate-400 mb-1.5 font-medium uppercase tracking-wider">
-            Notes <span className="normal-case text-slate-600">(optional)</span>
-          </label>
-          <textarea
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
-            placeholder="What made it memorable?"
-            rows={2}
-            className="w-full bg-[#1a1a24] border border-white/10 rounded-lg px-4 py-2.5 text-[#e8e6f0] placeholder-slate-600 focus:outline-none focus:border-amber-500/50 transition-colors text-sm resize-none"
-          />
-        </div>
-
-        {/* Duplicate warning */}
-        {dupWarning && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-sm">
-            <p className="text-amber-400 font-medium mb-1">Already logged</p>
-            <p className="text-slate-400 text-xs">
-              You have <span className="text-[#e8e6f0]">{dupWarning.title}</span> on {dupWarning.platform} — {dupWarning.hoursPlayed}h, {dupWarning.rating}★
-            </p>
-            <div className="flex gap-2 mt-2">
-              <button onClick={handleSubmit} className="text-xs px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 transition-colors">Add Anyway</button>
-              <button onClick={() => setDupWarning(null)} className="text-xs px-3 py-1.5 rounded-lg bg-white/5 text-slate-400 hover:bg-white/10 transition-colors">Cancel</button>
-            </div>
-          </div>
-        )}
-
-        <div className="flex gap-3 pt-1">
-          <button onClick={handleSubmit}
-            className="flex-1 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0f0f14] font-semibold text-sm transition-colors">
-            {isEditing ? "Save Changes" : "Add to Library"}
-          </button>
-          {isEditing && (
-            <button onClick={onCancelEdit}
-              className="px-4 py-2.5 rounded-lg border border-white/10 text-slate-400 hover:text-[#e8e6f0] hover:border-white/20 text-sm transition-colors">
-              Cancel
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Bar Chart ────────────────────────────────────────────────────────────────
-function BarChart({ data, color = "amber" }) {
-  const max = Math.max(...Object.values(data), 1);
-  const colorMap = { amber: "bg-amber-500", violet: "bg-violet-500" };
-  return (
-    <div className="flex flex-col gap-2">
-      {Object.entries(data).sort((a, b) => b[1] - a[1]).map(([label, count]) => (
-        <div key={label} className="flex items-center gap-3">
-          <span className="text-xs text-slate-400 w-24 shrink-0 text-right">{label}</span>
-          <div className="flex-1 bg-white/5 rounded-full h-2 overflow-hidden">
-            <div className={`${colorMap[color]} h-full rounded-full transition-all duration-500`}
-              style={{ width: `${(count / max) * 100}%` }} />
-          </div>
-          <span className="text-xs text-slate-500 w-4">{count}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ─── Achievements ─────────────────────────────────────────────────────────────
-const BADGES = [
-  { id: "perfectionist", emoji: "⭐", label: "Perfectionist",  desc: "Give a game 5 stars",          check: (g) => g.some((x) => x.rating === 5) },
-  { id: "builder",       emoji: "🗂️", label: "Library Builder", desc: "Log 10+ games",                check: (g) => g.length >= 10 },
-  { id: "centurion",     emoji: "⏱️", label: "100-Hour Club",   desc: "100+ total hours",              check: (g) => g.reduce((s, x) => s + x.hoursPlayed, 0) >= 100 },
-  { id: "explorer",      emoji: "🌍", label: "Genre Explorer",  desc: "5+ different genres",           check: (g) => new Set(g.map((x) => x.genre)).size >= 5 },
-  { id: "hopper",        emoji: "🎮", label: "Platform Hopper", desc: "3+ platforms",                  check: (g) => new Set(g.map((x) => x.platform)).size >= 3 },
-  { id: "devoted",       emoji: "🔥", label: "Devoted Fan",     desc: "80+ hours on one game",         check: (g) => g.some((x) => x.hoursPlayed >= 80) },
-  { id: "critic",        emoji: "🎯", label: "Sharp Critic",    desc: "Avg rating 4.5+ (3+ games)",   check: (g) => g.length >= 3 && g.reduce((s, x) => s + x.rating, 0) / g.length >= 4.5 },
-  { id: "completionist", emoji: "📚", label: "Completionist",   desc: "Log 20+ games",                 check: (g) => g.length >= 20 },
-  { id: "hardcritic",    emoji: "💔", label: "Hard Critic",     desc: "Rate 3 games below 2 stars",   check: (g) => g.filter((x) => x.rating <= 2).length >= 3 },
-  { id: "curator",       emoji: "♥",  label: "Curator",         desc: "Add 5 favourites",              check: (g) => g.filter((x) => x.favourite).length >= 5 },
-];
-
-// ─── Stats ────────────────────────────────────────────────────────────────────
-function Stats({ games }) {
-  const profile = getTasteProfile(games);
-
-  const exportLibrary = () => {
-    const blob = new Blob([JSON.stringify(games, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "gamemind-library.json";
-    a.click();
-  };
-
-  if (!profile) {
-    return (
-      <div className="text-center py-24">
-        <p className="text-4xl mb-4">📊</p>
-        <p className="text-slate-400">Log a few games to see your taste profile.</p>
-      </div>
-    );
+    if (!duplicateMatch) {
+      const existing = games.find(
+        g => g.id !== editingGame?.id && g.title.trim().toLowerCase() === form.title.trim().toLowerCase()
+      )
+      if (existing) { setDuplicateMatch(existing); return }
+    }
+    if (editingGame) {
+      onUpdate({ ...form, id: editingGame.id, addedAt: editingGame.addedAt })
+    } else {
+      onAdd({ ...form, id: Date.now(), addedAt: new Date().toLocaleDateString() })
+    }
+    setForm(emptyForm())
+    setDuplicateMatch(null)
   }
 
-  const earned = BADGES.filter((b) => b.check(games));
-  const totalHours = games.reduce((s, g) => s + g.hoursPlayed, 0);
-
-  // Status breakdown
-  const statusCount = games.reduce((acc, g) => {
-    acc[g.status || "Completed"] = (acc[g.status || "Completed"] || 0) + 1;
-    return acc;
-  }, {});
+  const inputClass = 'w-full bg-[#0d0f1a] border border-[#1e2235] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-violet-500 placeholder-[#4a5568] transition-colors'
+  const labelClass = 'text-[#8892a4] text-xs font-medium uppercase tracking-wide mb-1.5 block'
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col gap-8">
-      {/* Profile summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <div className="bg-[#12151f] border border-[#1e2235] rounded-xl p-6 max-w-xl mx-auto flex flex-col gap-5">
+      <h2 className="text-base font-bold text-white">{editingGame ? 'Edit Game' : 'Log a Game'}</h2>
+
+      <div>
+        <label className={labelClass}>Game Title</label>
+        <input
+          className={`${inputClass} ${titleError ? 'border-red-500' : ''}`}
+          placeholder="e.g. Elden Ring"
+          value={form.title}
+          onChange={e => { setForm({...form, title: e.target.value}); setDuplicateMatch(null); setTitleError('') }}
+        />
+        {titleError && <p className="text-red-400 text-xs mt-1">{titleError}</p>}
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className={labelClass}>Genre</label>
+          <select className={inputClass} value={form.genre} onChange={e => setForm({...form, genre: e.target.value})}>
+            {GENRES.map(g => <option key={g}>{g}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={labelClass}>Platform</label>
+          <select className={inputClass} value={form.platform} onChange={e => setForm({...form, platform: e.target.value})}>
+            {PLATFORMS.map(p => <option key={p}>{p}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label className={labelClass}>Your Rating</label>
+        <StarRating value={form.rating} onChange={r => setForm({...form, rating: r})} />
+      </div>
+
+      <div>
+        <label className={labelClass}>
+          Hours Played — <span className="text-white font-semibold">{form.hours}h</span>
+        </label>
+        <input
+          type="range" min="1" max="500" value={form.hours}
+          onChange={e => setForm({...form, hours: Number(e.target.value)})}
+          className="w-full accent-violet-500 mt-1"
+        />
+      </div>
+
+      <div>
+        <label className={labelClass}>Notes (optional)</label>
+        <textarea
+          className={`${inputClass} resize-none`}
+          placeholder="What did you think?"
+          rows={2}
+          value={form.notes}
+          onChange={e => setForm({...form, notes: e.target.value})}
+        />
+      </div>
+
+      {duplicateMatch && (
+        <div className="bg-amber-950/40 border border-amber-700/50 rounded-lg p-3 flex flex-col gap-2">
+          <p className="text-amber-300 text-sm">
+            Already logged <span className="font-semibold">{duplicateMatch.title}</span> ({duplicateMatch.platform}, {duplicateMatch.rating}/5, {duplicateMatch.hours}h). {editingGame ? 'Save anyway?' : 'Add as a separate entry?'}
+          </p>
+          <div className="flex gap-2">
+            <button onClick={handleSubmit} className="bg-amber-700 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors">
+              {editingGame ? 'Save Anyway' : 'Add Anyway'}
+            </button>
+            <button onClick={() => setDuplicateMatch(null)} className="bg-[#1e2235] hover:bg-[#2d3158] text-[#8892a4] text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          onClick={handleSubmit}
+          className="flex-1 bg-violet-600 hover:bg-violet-500 text-white font-semibold py-2.5 rounded-lg transition-colors text-sm"
+        >
+          {editingGame ? 'Save Changes' : 'Add to Library'}
+        </button>
+        {editingGame && (
+          <button
+            onClick={onCancelEdit}
+            className="bg-[#1e2235] hover:bg-[#2d3158] text-[#8892a4] font-semibold py-2.5 px-4 rounded-lg transition-colors text-sm"
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const BADGES = [
+  { id: 'perfectionist',   emoji: '⭐', name: 'Perfectionist',   desc: 'Give a game 5 stars',                    earned: gs => gs.some(g => g.rating === 5) },
+  { id: 'library-builder', emoji: '🗂️', name: 'Library Builder', desc: 'Log 10+ games',                          earned: gs => gs.length >= 10 },
+  { id: 'hundred-hour',    emoji: '⏱️', name: '100-Hour Club',   desc: 'Log 100+ total hours',                   earned: gs => gs.reduce((s,g) => s+g.hours,0) >= 100 },
+  { id: 'genre-explorer',  emoji: '🌍', name: 'Genre Explorer',  desc: 'Play 5+ different genres',               earned: gs => new Set(gs.map(g=>g.genre)).size >= 5 },
+  { id: 'platform-hopper', emoji: '🎮', name: 'Platform Hopper', desc: 'Play on 3+ platforms',                   earned: gs => new Set(gs.map(g=>g.platform)).size >= 3 },
+  { id: 'devoted-fan',     emoji: '🔥', name: 'Devoted Fan',     desc: 'Spend 80+ hours on one game',            earned: gs => gs.some(g => g.hours >= 80) },
+  { id: 'sharp-critic',    emoji: '🎯', name: 'Sharp Critic',    desc: 'Maintain 4.5+ avg rating (3+ games)',    earned: gs => gs.length >= 3 && (gs.reduce((s,g)=>s+g.rating,0)/gs.length) >= 4.5 },
+  { id: 'completionist',   emoji: '📚', name: 'Completionist',   desc: 'Log 20+ games',                          earned: gs => gs.length >= 20 },
+]
+
+function Stats({ games }) {
+  const profile = getTasteProfile(games)
+  if (!profile) return (
+    <div className="text-center text-[#4a5568] mt-20">Log some games first to see your taste profile.</div>
+  )
+
+  const maxGenreCount    = Math.max(...Object.values(profile.genreCount))
+  const maxPlatformCount = Math.max(...Object.values(profile.platformCount))
+
+  const downloadProfileCard = () => {
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    const earnedBadges = BADGES.filter(b => b.earned(games))
+    const badgeText = earnedBadges.slice(0,6).map(b => b.emoji).join('  ')
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="288">
+  <rect width="520" height="288" fill="#0d0f1a" rx="16"/>
+  <rect x="1.5" y="1.5" width="517" height="285" fill="none" stroke="#ffff0f" stroke-width="1.5" rx="14.5"/>
+  <text x="28" y="46" font-family="system-ui,-apple-system,sans-serif" font-size="18" font-weight="700" fill="#a78bfa">&#127918; GameMind</text>
+  <text x="28" y="65" font-family="system-ui,-apple-system,sans-serif" font-size="11" fill="#4a5568">Your Personal Taste Profile</text>
+  <line x1="28" y1="78" x2="492" y2="78" stroke="#1e2235" stroke-width="1"/>
+  <text x="28" y="108" font-family="system-ui,-apple-system,sans-serif" font-size="22" font-weight="700" fill="#ffffff">${esc(profile.style)}</text>
+  <text x="28" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#4a5568">TOP GENRE</text>
+  <text x="28" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${esc(profile.topGenre)}</text>
+  <text x="180" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#4a5568">AVG RATING</text>
+  <text x="180" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${esc(profile.avgRating)} / 5</text>
+  <text x="320" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#4a5568">TOTAL HOURS</text>
+  <text x="320" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${esc(profile.totalHours)}h</text>
+  <text x="440" y="140" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#4a5568">GAMES</text>
+  <text x="440" y="158" font-family="system-ui,-apple-system,sans-serif" font-size="15" font-weight="600" fill="#e5e7eb">${games.length}</text>
+  <line x1="28" y1="174" x2="492" y2="174" stroke="#1e2235" stroke-width="1"/>
+  <text x="28" y="196" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#4a5568">ACHIEVEMENTS</text>
+  <text x="28" y="224" font-family="system-ui,-apple-system,sans-serif" font-size="22">${badgeText || '— keep playing to earn badges!'}</text>
+  <line x1="28" y1="244" x2="492" y2="244" stroke="#12151f" stroke-width="1"/>
+  <text x="28" y="266" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#2d3158">gamemind.vercel.app</text>
+  <text x="492" y="266" font-family="system-ui,-apple-system,sans-serif" font-size="10" fill="#2d3158" text-anchor="end">${new Date().toLocaleDateString()}</text>
+</svg>`
+    const blob = new Blob([svg], { type: 'image/svg+xml' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href     = url
+    a.download = 'gamemind-profile.svg'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <div className="flex flex-col gap-5 max-w-xl mx-auto">
+
+      <div className="flex items-center justify-between">
+        <h2 className="text-white font-bold text-base">Taste Profile</h2>
+        <button
+          onClick={downloadProfileCard}
+          className="bg-[#1e2235] hover:bg-[#2d3158] text-[#8892a4] text-xs font-medium px-3 py-2 rounded-lg transition-colors border border-[#2d3158]"
+        >
+          ↓ Download Card
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
         {[
-          { label: "Gamer Style", value: profile.gamerStyle },
-          { label: "Top Genre",   value: profile.topGenre },
-          { label: "Avg Rating",  value: `${profile.avgRating} ★` },
-          { label: "Total Hours", value: `${totalHours}h` },
-        ].map((s) => (
-          <div key={s.label} className="bg-[#1a1a24] border border-white/5 rounded-xl p-4 text-center">
-            <p className="text-amber-400 font-bold text-xl">{s.value}</p>
-            <p className="text-slate-500 text-xs mt-1 uppercase tracking-wider">{s.label}</p>
+          { label: 'Gamer Style', value: profile.style },
+          { label: 'Top Genre',   value: profile.topGenre },
+          { label: 'Avg Rating',  value: `${profile.avgRating} / 5` },
+          { label: 'Total Hours', value: `${profile.totalHours}h` },
+        ].map(stat => (
+          <div key={stat.label} className="bg-[#12151f] border border-[#1e2235] rounded-xl p-4">
+            <p className="text-[#4a5568] text-xs uppercase tracking-wide font-medium">{stat.label}</p>
+            <p className="text-white font-bold text-lg mt-1 font-mono">{stat.value}</p>
           </div>
         ))}
       </div>
 
-      {/* Status overview */}
-      <div className="flex gap-3 flex-wrap">
-        {Object.entries(statusCount).map(([status, count]) => (
-          <div key={status} className={`flex items-center gap-2 px-3 py-2 rounded-lg border ${STATUS_STYLES[status] ? `border-current/20` : "border-white/5"} bg-white/5`}>
-            <StatusBadge status={status} />
-            <span className="text-xs text-slate-500">{count}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Charts */}
-      <div className="grid sm:grid-cols-2 gap-6">
-        <div className="bg-[#1a1a24] border border-white/5 rounded-xl p-5">
-          <h3 className="text-[#e8e6f0] font-semibold text-sm mb-4 uppercase tracking-wider">Genre Breakdown</h3>
-          <BarChart data={profile.genreCount} color="amber" />
-        </div>
-        <div className="bg-[#1a1a24] border border-white/5 rounded-xl p-5">
-          <h3 className="text-[#e8e6f0] font-semibold text-sm mb-4 uppercase tracking-wider">Platforms</h3>
-          <BarChart data={profile.platformCount} color="violet" />
-        </div>
-      </div>
-
-      {/* Achievements */}
-      <div className="bg-[#1a1a24] border border-white/5 rounded-xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-[#e8e6f0] font-semibold text-sm uppercase tracking-wider">Achievements</h3>
-          <span className="text-xs text-slate-500">{earned.length}/{BADGES.length} earned</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {BADGES.map((badge) => {
-            const isEarned = badge.check(games);
+      <div className="bg-[#12151f] border border-[#1e2235] rounded-xl p-5">
+        <h3 className="text-white font-semibold text-xs uppercase tracking-wide mb-4">Genre Breakdown</h3>
+        <div className="flex flex-col gap-3">
+          {Object.entries(profile.genreCount).sort((a,b)=>b[1]-a[1]).map(([genre,count]) => {
+            const color = GENRE_COLORS[genre]?.bar || '#a78bfa'
             return (
-              <div key={badge.id}
-                className={`rounded-lg p-3 border transition-all duration-200 ${isEarned ? "border-amber-500/30 bg-amber-500/5" : "border-white/5 opacity-40"}`}>
-                <div className="text-xl mb-1">{badge.emoji}</div>
-                <p className={`text-xs font-semibold ${isEarned ? "text-amber-400" : "text-slate-400"}`}>{badge.label}</p>
-                <p className="text-xs text-slate-500 mt-0.5">{badge.desc}</p>
+              <div key={genre} className="flex items-center gap-3">
+                <span className="text-[#8892a4] text-xs w-28 shrink-0">{genre}</span>
+                <div className="flex-1 bg-[#0d0f1a] rounded-full h-1.5">
+                  <div className="h-1.5 rounded-full transition-all" style={{ width: `${(count/maxGenreCount)*100}%`, backgroundColor: color }} />
+                </div>
+                <span className="text-[#4a5568] text-xs w-4 text-right font-mono">{count}</span>
               </div>
-            );
+            )
           })}
         </div>
       </div>
 
-      <div className="flex justify-center">
-        <button onClick={exportLibrary}
-          className="px-5 py-2.5 rounded-lg border border-white/10 text-slate-400 hover:text-[#e8e6f0] hover:border-amber-500/30 text-sm transition-colors">
-          ↓ Export Library as JSON
-        </button>
+      <div className="bg-[#12151f] border border-[#1e2235] rounded-xl p-5">
+        <h3 className="text-white font-semibold text-xs uppercase tracking-wide mb-4">Platform Breakdown</h3>
+        <div className="flex flex-col gap-3">
+          {Object.entries(profile.platformCount).sort((a,b)=>b[1]-a[1]).map(([platform,count]) => {
+            const color = PLATFORM_COLORS[platform]?.bar || '#93c5fd'
+            return (
+              <div key={platform} className="flex items-center gap-3">
+                <span className="text-[#8892a4] text-xs w-28 shrink-0">{platform}</span>
+                <div className="flex-1 bg-[#0d0f1a] rounded-full h-1.5">
+                  <div className="h-1.5 rounded-full transition-all" style={{ width: `${(count/maxPlatformCount)*100}%`, backgroundColor: color }} />
+                </div>
+                <span className="text-[#4a5568] text-xs w-4 text-right font-mono">{count}</span>
+              </div>
+            )
+          })}
+        </div>
       </div>
+
+      <div className="bg-[#12151f] border border-[#1e2235] rounded-xl p-5">
+        <h3 className="text-white font-semibold text-xs uppercase tracking-wide mb-4">Achievements</h3>
+        <div className="grid grid-cols-2 gap-3">
+          {BADGES.map(badge => {
+            const isEarned = badge.earned(games)
+            return (
+              <div
+                key={badge.id}
+                className={`flex items-center gap-3 rounded-lg p-3 border transition-colors ${
+                  isEarned ? 'bg-violet-950/30 border-violet-700/40' : 'bg-[#0d0f1a] border-[#1e2235] opacity-40'
+                }`}
+              >
+                <span className="text-xl">{badge.emoji}</span>
+                <div className="min-w-0">
+                  <p className={`text-xs font-semibold truncate ${isEarned ? 'text-white' : 'text-[#8892a4]'}`}>{badge.name}</p>
+                  <p className="text-[#4a5568] text-xs leading-tight">{badge.desc}</p>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
     </div>
-  );
+  )
 }
 
-// ─── AI Recommendations ───────────────────────────────────────────────────────
 function Recommendations({ games }) {
-  const [aiRecs, setAiRecs] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const ruleRecs = getRecommendations(games);
-
-  const getAiRecommendations = async () => {
-    setLoading(true);
-    setError("");
-    const profile = getTasteProfile(games);
-    const topGames = [...games]
-      .sort((a, b) => b.rating - a.rating)
-      .slice(0, 5)
-      .map((g) => `${g.title} (${g.genre}, ${g.rating}★, ${g.hoursPlayed}h)`);
-
-    const prompt = `You are a game recommendation expert. Based on this player's taste profile, recommend 6 games they'd love.
-
-Player Profile:
-- Gamer Style: ${profile.gamerStyle} (avg ${profile.avgHours}h per game)
-- Top Genre: ${profile.topGenre}
-- Preferred Platform: ${profile.topPlatform}
-- Average Rating: ${profile.avgRating}/5
-- Top Rated Games: ${topGames.join(", ")}
-- Total Games Logged: ${games.length}
-
-Return ONLY a JSON array of 6 objects, no markdown, no explanation. Each object must have:
-{ "title": string, "genre": string, "platform": string, "reason": string (1 sentence why they'd love it), "hours": number (estimated playtime) }
-
-Pick games not already in their library. Be specific and personal in the reason — reference their actual taste patterns.`;
-
-    try {
-      const response = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-  "Content-Type": "application/json",
-  "x-api-key": import.meta.env.VITE_ANTHROPIC_API_KEY,
-  "anthropic-version": "2023-06-01",
-  "anthropic-dangerous-direct-browser-access": "true",
-},
-        body: JSON.stringify({
-          model: "claude-sonnet-4-6",
-          max_tokens: 1000,
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      const data = await response.json();
-      console.log("API response:", data);
-      const text = data.content?.map((c) => c.text || "").join("") || "";
-      const clean = text.replace(/```json|```/g, "").trim();
-      const parsed = JSON.parse(clean);
-      setAiRecs(parsed);
-    } catch (err) {
-  console.log("API Error:", err);
-  if (!data) {
-    setError("Couldn't get AI recommendations right now. Add your API key to use this feature.");
-  } else {
-    setError(`API error: ${JSON.stringify(data)}`);
-  }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (games.length === 0) {
-    return (
-      <div className="text-center py-24">
-        <p className="text-4xl mb-4">🎮</p>
-        <p className="text-slate-400">Log some games first — your recommendations will be based on your taste.</p>
-      </div>
-    );
-  }
-
-  if (games.length < 3) {
-    return (
-      <div className="text-center py-24">
-        <p className="text-4xl mb-4">📈</p>
-        <p className="text-slate-400 mb-1">Log at least 3 games for personalised picks.</p>
-        <p className="text-slate-600 text-sm">You have {games.length} so far — {3 - games.length} more to go.</p>
-      </div>
-    );
-  }
-
+  const recs = getRecommendations(games)
+  if (games.length < 2) return (
+    <div className="text-center text-[#4a5568] mt-20">Add at least 2 games to get recommendations.</div>
+  )
   return (
-    <div className="max-w-2xl mx-auto flex flex-col gap-8">
-      {/* AI Section */}
-      <div className="bg-[#1a1a24] border border-white/5 rounded-xl p-5">
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h3 className="text-[#e8e6f0] font-semibold text-sm uppercase tracking-wider">AI Picks</h3>
-            <p className="text-slate-500 text-xs mt-0.5">Claude analyses your taste profile and explains why you'd love each game</p>
-          </div>
-          <button
-            onClick={getAiRecommendations}
-            disabled={loading}
-            className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-[#0f0f14] font-semibold text-xs transition-colors shrink-0"
-          >
-            {loading ? "Thinking…" : aiRecs ? "Refresh" : "Get AI Picks"}
-          </button>
-        </div>
-
-        {error && (
-          <div className="mt-3 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
-            <p className="text-red-400 text-xs">{error}</p>
-            <p className="text-slate-500 text-xs mt-1">
-              To enable: add <code className="text-amber-400">VITE_ANTHROPIC_API_KEY=your_key</code> to a <code className="text-amber-400">.env</code> file in your project root, then update the fetch header to include{" "}
-              <code className="text-amber-400">"x-api-key": import.meta.env.VITE_ANTHROPIC_API_KEY</code>
-            </p>
-          </div>
-        )}
-
-        {aiRecs && (
-          <div className="mt-4 flex flex-col gap-3">
-            {aiRecs.map((rec, i) => (
-              <div key={i} className="p-3 rounded-lg bg-white/5 border border-white/5 hover:border-amber-500/20 transition-colors">
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-[#e8e6f0] font-semibold text-sm">{rec.title}</h4>
-                  <div className="flex gap-2 shrink-0">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400">{rec.genre}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-white/5 text-slate-400">{rec.platform}</span>
-                  </div>
-                </div>
-                <p className="text-slate-400 text-xs mt-1.5 leading-relaxed">{rec.reason}</p>
-                <p className="text-slate-600 text-xs mt-1">~{rec.hours}h estimated playtime</p>
+    <div className="flex flex-col gap-3 max-w-xl mx-auto">
+      <p className="text-[#4a5568] text-xs uppercase tracking-wide font-medium">Picked for your taste profile</p>
+      {recs.map((game, i) => {
+        const gc = GENRE_COLORS[game.genre]      || { bg: 'bg-[#1e2235]', text: 'text-gray-300' }
+        const pc = PLATFORM_COLORS[game.platform] || { bg: 'bg-[#1e2235]', text: 'text-gray-300' }
+        return (
+          <div key={game.title} className="bg-[#12151f] border border-[#1e2235] rounded-xl p-4 flex items-center gap-4 hover:border-[#2d3158] transition-colors">
+            <div className="text-xl font-bold text-violet-500 w-7 shrink-0 font-mono">#{i+1}</div>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-white font-semibold text-sm">{game.title}</h3>
+              <div className="flex gap-2 mt-1.5 flex-wrap">
+                <span className={`${gc.bg} ${gc.text} text-xs px-2 py-0.5 rounded-full font-medium`}>{game.genre}</span>
+                <span className={`${pc.bg} ${pc.text} text-xs px-2 py-0.5 rounded-full font-medium`}>{game.platform}</span>
+                <span className="bg-[#1e2235] text-[#8892a4] text-xs px-2 py-0.5 rounded-full font-mono">~{game.hours}h</span>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Rule-based fallback */}
-      <div>
-        <h3 className="text-slate-500 text-xs uppercase tracking-wider mb-4">Also worth checking out</h3>
-        <div className="grid sm:grid-cols-2 gap-4">
-          {ruleRecs.map((rec) => (
-            <div key={rec.title}
-              className="bg-[#1a1a24] border border-white/5 rounded-xl p-4 hover:border-amber-500/20 transition-all duration-200">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-[#e8e6f0] font-semibold text-sm">{rec.title}</h3>
-                  <div className="flex gap-2 mt-1.5">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400">{rec.genre}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-white/5 text-slate-400">{rec.platform}</span>
-                  </div>
-                </div>
-                <div className="flex">
-                  {[...Array(rec.rating)].map((_, i) => (
-                    <span key={i} className="text-amber-400 text-xs">★</span>
-                  ))}
-                </div>
-              </div>
-              <p className="text-xs text-slate-500 mt-2">~{rec.avgHours}h avg playtime</p>
             </div>
-          ))}
-        </div>
-      </div>
+            <div className="text-amber-400 font-bold font-mono text-sm shrink-0">{game.rating}/5</div>
+          </div>
+        )
+      })}
     </div>
-  );
+  )
 }
 
-// ─── Library ──────────────────────────────────────────────────────────────────
-function Library({ games, onDelete, onEdit, onToggleFavourite, onImport, addToast }) {
-  const [search, setSearch] = useState("");
-  const [filterGenre, setFilterGenre] = useState("All");
-  const [filterPlatform, setFilterPlatform] = useState("All");
-  const [filterStatus, setFilterStatus] = useState("All");
-  const [filterFavourites, setFilterFavourites] = useState(false);
-  const [sort, setSort] = useState("Recent");
-  const [importError, setImportError] = useState("");
+function App() {
+  const [tab, setTab]                     = useState('Library')
+  const [search, setSearch]               = useState('')
+  const [sortBy, setSortBy]               = useState('recent')
+  const [genreFilter, setGenreFilter]     = useState('All')
+  const [platformFilter, setPlatformFilter] = useState('All')
+  const [favouriteOnly, setFavouriteOnly] = useState(false)
+  const [editingGame, setEditingGame]     = useState(null)
+  const [pendingImport, setPendingImport] = useState(null)
+  const [importError, setImportError]     = useState('')
+  const [games, setGames] = useState(() => {
+    const saved = localStorage.getItem('gamemind-games')
+    return saved ? JSON.parse(saved) : []
+  })
 
-  const genres = ["All", ...new Set(games.map((g) => g.genre))];
-  const platforms = ["All", ...new Set(games.map((g) => g.platform))];
+  const addGame = game => {
+    setGames(prev => {
+      const updated = [game, ...prev]
+      localStorage.setItem('gamemind-games', JSON.stringify(updated))
+      return updated
+    })
+    setTab('Library')
+  }
 
-  const filtered = games
-    .filter((g) => {
-      const q = search.toLowerCase();
-      const matchSearch = !q || g.title.toLowerCase().includes(q) || g.genre.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q);
-      const matchGenre = filterGenre === "All" || g.genre === filterGenre;
-      const matchPlatform = filterPlatform === "All" || g.platform === filterPlatform;
-      const matchStatus = filterStatus === "All" || (g.status || "Completed") === filterStatus;
-      const matchFav = !filterFavourites || g.favourite;
-      return matchSearch && matchGenre && matchPlatform && matchStatus && matchFav;
+  const deleteGame = id => {
+    setGames(prev => {
+      const updated = prev.filter(g => g.id !== id)
+      localStorage.setItem('gamemind-games', JSON.stringify(updated))
+      return updated
+    })
+  }
+
+  const updateGame = updatedGame => {
+    setGames(prev => {
+      const updated = prev.map(g => g.id === updatedGame.id ? updatedGame : g)
+      localStorage.setItem('gamemind-games', JSON.stringify(updated))
+      return updated
+    })
+    setEditingGame(null)
+    setTab('Library')
+  }
+
+  const toggleFavourite = id => {
+    setGames(prev => {
+      const updated = prev.map(g => g.id === id ? { ...g, favourite: !g.favourite } : g)
+      localStorage.setItem('gamemind-games', JSON.stringify(updated))
+      return updated
+    })
+  }
+
+  const startEdit  = game => { setEditingGame(game); setTab('Add Game') }
+  const cancelEdit = ()   => { setEditingGame(null); setTab('Library') }
+
+  const exportGames = () => {
+    const blob = new Blob([JSON.stringify(games, null, 2)], { type: 'application/json' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = 'gamemind-library.json'; a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImportClick = () => {
+    setImportError('')
+    const input   = document.createElement('input')
+    input.type    = 'file'
+    input.accept  = '.json'
+    input.onchange = e => {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result)
+          if (!Array.isArray(parsed)) throw new Error()
+          const valid = parsed
+            .filter(g =>
+              typeof g.title === 'string' && g.title.trim() &&
+              typeof g.genre === 'string' && typeof g.platform === 'string' &&
+              typeof g.rating === 'number' && typeof g.hours === 'number'
+            )
+            .map(g => ({
+              ...g,
+              id:      g.id      || Date.now() + Math.random(),
+              addedAt: g.addedAt || new Date().toLocaleDateString(),
+            }))
+          if (valid.length === 0) throw new Error()
+          setPendingImport(valid)
+        } catch {
+          setImportError('Could not read file — make sure it was exported from GameMind.')
+        }
+      }
+      reader.readAsText(file)
+    }
+    input.click()
+  }
+
+  const confirmImportReplace = () => {
+    setGames(pendingImport)
+    localStorage.setItem('gamemind-games', JSON.stringify(pendingImport))
+    setPendingImport(null)
+  }
+
+  const confirmImportMerge = () => {
+    setGames(prev => {
+      const existing = new Set(prev.map(g => g.title.trim().toLowerCase()))
+      const incoming = pendingImport.filter(g => !existing.has(g.title.trim().toLowerCase()))
+      const merged   = [...incoming, ...prev]
+      localStorage.setItem('gamemind-games', JSON.stringify(merged))
+      return merged
+    })
+    setPendingImport(null)
+  }
+
+  const filteredGames = games
+    .filter(g => {
+      const q = search.trim().toLowerCase()
+      const matchesSearch    = !q || g.title.toLowerCase().includes(q) || g.genre.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q)
+      const matchesGenre     = genreFilter === 'All'     || g.genre === genreFilter
+      const matchesPlatform  = platformFilter === 'All'  || g.platform === platformFilter
+      const matchesFavourite = !favouriteOnly             || g.favourite
+      return matchesSearch && matchesGenre && matchesPlatform && matchesFavourite
     })
     .sort((a, b) => {
-      if (sort === "Recent") return new Date(b.dateAdded) - new Date(a.dateAdded);
-      if (sort === "Rating") return b.rating - a.rating;
-      if (sort === "Hours") return b.hoursPlayed - a.hoursPlayed;
-      if (sort === "Title") return a.title.localeCompare(b.title);
-      return 0;
-    });
+      if (sortBy === 'rating-desc') return b.rating - a.rating
+      if (sortBy === 'hours-desc')  return b.hours  - a.hours
+      if (sortBy === 'title-asc')   return a.title.localeCompare(b.title)
+      return 0
+    })
 
-  const hasFilters = search || filterGenre !== "All" || filterPlatform !== "All" || filterStatus !== "All" || filterFavourites;
-  const clearFilters = () => { setSearch(""); setFilterGenre("All"); setFilterPlatform("All"); setFilterStatus("All"); setFilterFavourites(false); };
+  const hasActiveFilters = search.trim() !== '' || genreFilter !== 'All' || platformFilter !== 'All' || favouriteOnly
+  const clearFilters = () => { setSearch(''); setGenreFilter('All'); setPlatformFilter('All'); setFavouriteOnly(false) }
 
-  const handleImport = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const parsed = JSON.parse(ev.target.result);
-        if (!Array.isArray(parsed)) throw new Error("Invalid format");
-        const result = onImport(parsed);
-        setImportError("");
-        addToast(`Imported ${result.added} game${result.added !== 1 ? "s" : ""}${result.skipped ? ` · ${result.skipped} duplicate${result.skipped !== 1 ? "s" : ""} skipped` : ""}`, result.skipped ? "warning" : "success");
-      } catch {
-        setImportError("Invalid JSON file — make sure it's a GameMind export.");
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
-  };
-
-  if (games.length === 0) {
-    return (
-      <div className="text-center py-24">
-        <p className="text-4xl mb-4">📚</p>
-        <p className="text-slate-400">Your library is empty — log your first game!</p>
-      </div>
-    );
-  }
+  const selectClass = 'bg-[#12151f] border border-[#1e2235] rounded-lg px-3 py-2 text-[#8892a4] text-sm focus:outline-none focus:border-violet-500 transition-colors'
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3">
-        {/* Row 1: search + dropdowns */}
-        <div className="flex gap-3 flex-wrap">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search games…"
-            className="flex-1 min-w-[180px] bg-[#1a1a24] border border-white/10 rounded-lg px-4 py-2 text-[#e8e6f0] placeholder-slate-600 focus:outline-none focus:border-amber-500/50 transition-colors text-sm"
-          />
-          <select value={filterGenre} onChange={(e) => setFilterGenre(e.target.value)}
-            className="bg-[#1a1a24] border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-400 focus:outline-none focus:border-amber-500/50 transition-colors">
-            {genres.map((g) => <option key={g}>{g}</option>)}
-          </select>
-          <select value={filterPlatform} onChange={(e) => setFilterPlatform(e.target.value)}
-            className="bg-[#1a1a24] border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-400 focus:outline-none focus:border-amber-500/50 transition-colors">
-            {platforms.map((p) => <option key={p}>{p}</option>)}
-          </select>
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
-            className="bg-[#1a1a24] border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-400 focus:outline-none focus:border-amber-500/50 transition-colors">
-            {["All", ...STATUSES].map((s) => <option key={s}>{s}</option>)}
-          </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value)}
-            className="bg-[#1a1a24] border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-400 focus:outline-none focus:border-amber-500/50 transition-colors">
-            {["Recent", "Rating", "Hours", "Title"].map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </div>
+    <div className="min-h-screen bg-[#0d0f1a] text-white">
 
-        {/* Row 2: favourites + clear + import */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <button
-            onClick={() => setFilterFavourites((f) => !f)}
-            className={`flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border transition-colors ${
-              filterFavourites ? "border-amber-500/40 bg-amber-500/10 text-amber-400" : "border-white/10 text-slate-500 hover:text-slate-300"
-            }`}
-          >
-            ♥ {filterFavourites ? "Showing favourites" : "Favourites"}
-          </button>
-          {hasFilters && (
-            <button onClick={clearFilters} className="text-xs text-slate-500 hover:text-slate-300 transition-colors">
-              Clear filters
-            </button>
-          )}
-          <div className="ml-auto">
-            <label className="cursor-pointer text-xs text-slate-500 hover:text-slate-300 transition-colors border border-white/10 px-3 py-1.5 rounded-lg">
-              ↑ Import JSON
-              <input type="file" accept=".json" onChange={handleImport} className="hidden" />
-            </label>
+      <header className="border-b border-[#1e2235] px-6 py-4">
+        <div className="max-w-5xl mx-auto flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
+              🎮 GameMind
+            </h1>
+            <p className="text-[#4a5568] text-xs mt-0.5">Personal game taste analyzer</p>
           </div>
-        </div>
-
-        {importError && <p className="text-red-400 text-xs">{importError}</p>}
-      </div>
-
-      <p className="text-slate-500 text-xs">
-        {filtered.length} {filtered.length === 1 ? "game" : "games"}{hasFilters ? " matched" : " logged"}
-      </p>
-
-      {filtered.length === 0 ? (
-        <div className="text-center py-12">
-          <p className="text-slate-500 text-sm">No games match your filters.</p>
-          <button onClick={clearFilters} className="text-amber-400 text-xs mt-2 hover:underline">Clear filters</button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((game) => (
-            <GameCard key={game.id} game={game} onDelete={onDelete} onEdit={onEdit} onToggleFavourite={onToggleFavourite} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── App ──────────────────────────────────────────────────────────────────────
-const TABS = ["Add Game", "Library", "Recommendations", "Stats"];
-
-export default function App() {
-  const [games, setGames] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("gamemind-games")) || []; }
-    catch { return []; }
-  });
-  const [tab, setTab] = useState("Library");
-  const [editingGame, setEditingGame] = useState(null);
-  const { toasts, addToast } = useToast();
-
-  useEffect(() => {
-    localStorage.setItem("gamemind-games", JSON.stringify(games));
-  }, [games]);
-
-  const addGame = (game) => {
-    setGames((prev) => [game, ...prev]);
-    setTab("Library");
-    addToast(`✓ ${game.title} added to library`);
-  };
-
-  const updateGame = (updated) => {
-    setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
-    setEditingGame(null);
-    setTab("Library");
-    addToast(`✓ ${updated.title} updated`);
-  };
-
-  const deleteGame = (id) => {
-    const game = games.find((g) => g.id === id);
-    setGames((prev) => prev.filter((g) => g.id !== id));
-    addToast(`Removed ${game?.title || "game"}`, "error");
-  };
-
-  const startEdit = (game) => { setEditingGame(game); setTab("Add Game"); };
-  const cancelEdit = () => { setEditingGame(null); setTab("Library"); };
-
-  const toggleFavourite = (id) => {
-    const game = games.find((g) => g.id === id);
-    setGames((prev) => prev.map((g) => g.id === id ? { ...g, favourite: !g.favourite } : g));
-    addToast(game?.favourite ? `Removed from favourites` : `♥ Added to favourites`);
-  };
-
-  const importGames = (imported) => {
-    const existingTitles = new Set(games.map((g) => g.title.toLowerCase()));
-    const newGames = imported.filter((g) => !existingTitles.has(g.title?.toLowerCase()));
-    const skipped = imported.length - newGames.length;
-    setGames((prev) => [...newGames, ...prev]);
-    return { added: newGames.length, skipped };
-  };
-
-  return (
-    <div className="min-h-screen bg-[#0f0f14] text-[#e8e6f0]">
-      <ToastContainer toasts={toasts} />
-
-      {/* Header */}
-      <header className="border-b border-white/5 sticky top-0 bg-[#0f0f14]/95 backdrop-blur-sm z-10">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-14">
-            <div className="flex items-center gap-2">
-              <span className="text-amber-400 text-xl">◆</span>
-              <span className="font-bold text-[#e8e6f0] tracking-tight">GameMind</span>
-            </div>
-            <span className="text-xs text-slate-600">{games.length} {games.length === 1 ? "game" : "games"} logged</span>
-          </div>
-          <nav className="flex gap-0">
-            {TABS.map((t) => (
-              <button key={t}
-                onClick={() => { if (t !== "Add Game") setEditingGame(null); setTab(t); }}
-                className={`relative px-4 py-3 text-sm font-medium transition-colors ${tab === t ? "text-amber-400" : "text-slate-500 hover:text-slate-300"}`}
-              >
-                {t}
-                {tab === t && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-t-full" />}
-              </button>
-            ))}
-          </nav>
+          <span className="text-[#2d3158] text-xs font-mono">{games.length} game{games.length !== 1 ? 's' : ''}</span>
         </div>
       </header>
 
-      {/* Main */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
-        {tab === "Add Game" && (
+      <nav className="border-b border-[#1e2235] px-6">
+        <div className="max-w-5xl mx-auto flex gap-1 py-2">
+          {TABS.map(t => (
+            <button
+              key={t}
+              onClick={() => { setTab(t); if (t !== 'Add Game') setEditingGame(null) }}
+              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                tab === t
+                  ? 'bg-violet-600 text-white'
+                  : 'text-[#8892a4] hover:text-white hover:bg-[#1e2235]'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <main className="max-w-5xl mx-auto px-6 py-8">
+
+        {tab === 'Library' && (
+          <div className="flex flex-col gap-4">
+
+            <div className="flex flex-wrap items-center gap-3">
+              {games.length > 0 && (
+                <>
+                  <input
+                    type="text"
+                    placeholder="Search games..."
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    className="flex-1 min-w-[180px] bg-[#12151f] border border-[#1e2235] rounded-lg px-4 py-2 text-white text-sm placeholder-[#4a5568] focus:outline-none focus:border-violet-500 transition-colors"
+                  />
+                  <select value={genreFilter}    onChange={e => setGenreFilter(e.target.value)}    className={selectClass}>
+                    <option value="All">All Genres</option>
+                    {GENRES.map(g => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                  <select value={platformFilter} onChange={e => setPlatformFilter(e.target.value)} className={selectClass}>
+                    <option value="All">All Platforms</option>
+                    {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <select value={sortBy}         onChange={e => setSortBy(e.target.value)}         className={selectClass}>
+                    <option value="recent">Recently Added</option>
+                    <option value="rating-desc">Highest Rated</option>
+                    <option value="hours-desc">Most Hours</option>
+                    <option value="title-asc">Title (A–Z)</option>
+                  </select>
+                  <button
+                    onClick={() => setFavouriteOnly(f => !f)}
+                    className={`text-sm font-medium px-3 py-2 rounded-lg transition-colors border ${
+                      favouriteOnly
+                        ? 'bg-pink-950/40 border-pink-700/50 text-pink-400'
+                        : 'bg-[#12151f] border-[#1e2235] text-[#8892a4] hover:text-white'
+                    }`}
+                  >
+                    {favouriteOnly ? '♥' : '♡'} Favourites
+                  </button>
+                </>
+              )}
+              <div className="flex gap-2 ml-auto">
+                {games.length > 0 && (
+                  <button onClick={exportGames} className="bg-[#12151f] hover:bg-[#1e2235] text-[#8892a4] text-xs font-medium px-3 py-2 rounded-lg transition-colors border border-[#1e2235]">
+                    ↓ Export
+                  </button>
+                )}
+                <button onClick={handleImportClick} className="bg-[#12151f] hover:bg-[#1e2235] text-[#8892a4] text-xs font-medium px-3 py-2 rounded-lg transition-colors border border-[#1e2235]">
+                  ↑ Import
+                </button>
+              </div>
+            </div>
+
+            {importError && <p className="text-red-400 text-sm">{importError}</p>}
+
+            {pendingImport && (
+              <div className="bg-teal-950/40 border border-teal-700/50 rounded-lg p-4 flex flex-col gap-3 animate-fadeIn">
+                <p className="text-teal-300 text-sm">
+                  Found <span className="font-semibold">{pendingImport.length} games</span> in the file. How would you like to import?
+                </p>
+                <div className="flex gap-2 flex-wrap">
+                  <button onClick={confirmImportReplace} className="bg-teal-700 hover:bg-teal-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors">Replace Library</button>
+                  <button onClick={confirmImportMerge}   className="bg-[#1e2235] hover:bg-[#2d3158] text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors">Merge (skip duplicates)</button>
+                  <button onClick={() => setPendingImport(null)} className="text-[#8892a4] hover:text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors">Cancel</button>
+                </div>
+              </div>
+            )}
+
+            {games.length === 0 ? (
+              <div className="text-center text-[#4a5568] mt-20 flex flex-col items-center gap-2">
+                <span className="text-4xl">🎮</span>
+                <p>No games yet — go add some!</p>
+              </div>
+            ) : filteredGames.length === 0 ? (
+              <div className="text-center text-[#4a5568] mt-20 flex flex-col items-center gap-3">
+                <p>No games match your filters</p>
+                {hasActiveFilters && (
+                  <button onClick={clearFilters} className="text-violet-400 hover:text-violet-300 text-sm font-semibold">
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredGames.map(g => (
+                  <GameCard key={g.id} game={g} onDelete={deleteGame} onEdit={startEdit} onToggleFavourite={toggleFavourite} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'Add Game' && (
           <AddGameForm
-            key={editingGame?.id ?? "new"}
+            key={editingGame?.id ?? 'new'}
             onAdd={addGame}
             onUpdate={updateGame}
-            onCancelEdit={cancelEdit}
-            editingGame={editingGame}
-            existingGames={games}
-          />
-        )}
-        {tab === "Library" && (
-          <Library
             games={games}
-            onDelete={deleteGame}
-            onEdit={startEdit}
-            onToggleFavourite={toggleFavourite}
-            onImport={importGames}
-            addToast={addToast}
+            editingGame={editingGame}
+            onCancelEdit={cancelEdit}
           />
         )}
-        {tab === "Recommendations" && <Recommendations games={games} />}
-        {tab === "Stats" && <Stats games={games} />}
+
+        {tab === 'Stats'           && <Stats           games={games} />}
+        {tab === 'Recommendations' && <Recommendations games={games} />}
+
       </main>
     </div>
-  );
+  )
 }
+
+export default App
